@@ -1,6 +1,6 @@
 import type { ZodTypeAny } from "zod";
 import type { ApiError, ListParams } from "@/domain";
-import { API_BASE_URL } from "./data-source";
+import { API_BASE_URL, API_REQUEST_TIMEOUT_MS } from "./data-source";
 import { authToken } from "./auth-token";
 
 /**
@@ -57,6 +57,21 @@ function idempotencyKey(): string {
   return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
 }
 
+function withTimeout(signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const timeout = globalThis.setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
+  const abort = () => controller.abort(signal?.reason);
+  signal?.addEventListener("abort", abort, { once: true });
+
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      globalThis.clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
+    },
+  };
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   params?: ListParams;
@@ -86,12 +101,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (body !== undefined && !formData) headers["Content-Type"] = "application/json";
 
   let res: Response;
+  const requestSignal = withTimeout(signal);
   try {
     res = await fetch(url, {
       method,
       headers,
       body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
-      signal,
+      signal: requestSignal.signal,
       credentials: "include",
     });
   } catch (cause) {
@@ -101,6 +117,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       message: "تعذّر الاتصال بالخادم",
       details: cause,
     });
+  } finally {
+    requestSignal.cleanup();
   }
 
   const payload = res.status === 204 ? null : await res.json().catch(() => null);

@@ -18,6 +18,10 @@ export const API_BASE_URL = (
   "http://192.168.164.137:8000"
 ).replace(/\/$/, "");
 
+export const API_REQUEST_TIMEOUT_MS = Number(
+  process.env.NEXT_PUBLIC_API_REQUEST_TIMEOUT_MS ?? 6_000,
+);
+
 /** AutoTrace's published endpoint list has no auth route, so auth is opt-in. */
 export const REQUIRE_AUTH = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
 
