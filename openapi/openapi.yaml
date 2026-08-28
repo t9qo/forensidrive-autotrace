@@ -1,0 +1,696 @@
+openapi: 3.1.0
+info:
+  title: ForensiDrive API
+  version: 1.0.0
+  description: Command-oriented contract for the investigation vertical slice.
+servers:
+  - url: http://localhost:3000/api/v1
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+tags:
+  - { name: Dashboard }
+  - { name: Claims }
+  - { name: Investigations }
+  - { name: Evidence }
+  - { name: Wazuh }
+  - { name: Scenarios }
+paths:
+  /auth/login:
+    post:
+      security: []
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                tenantId: { type: string, format: uuid, description: Required only when an email belongs to more than one tenant. }
+      responses:
+        '200':
+          description: Opaque bearer session. The token is returned only once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, tokenType, expiresAt, user]
+                properties:
+                  token: { type: string }
+                  tokenType: { type: string, const: Bearer }
+                  expiresAt: { type: string, format: date-time }
+                  user: { type: object, additionalProperties: true }
+        '401': { description: Invalid credentials, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      responses:
+        '200': { description: Current active user, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /auth/logout:
+    post:
+      operationId: logout
+      responses: { '204': { description: Current session revoked. } }
+  /vehicles:
+    get:
+      operationId: listVehicles
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Authorized tenant vehicles, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedObjects' } } } } }
+  /accidents:
+    get:
+      operationId: listAccidents
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Authorized tenant accidents, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedObjects' } } } } }
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboard
+      responses:
+        '200':
+          description: Aggregated operational dashboard, excluding simulations.
+          content: { application/json: { schema: { $ref: '#/components/schemas/DashboardSummary' } } }
+  /claims:
+    get:
+      tags: [Claims]
+      operationId: listClaims
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses:
+        '200':
+          description: Authorized claims.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, total, totalPages]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ClaimDetail' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  totalPages: { type: integer }
+  /claims/{claimId}:
+    get:
+      tags: [Claims]
+      operationId: getClaim
+      parameters: [ { $ref: '#/components/parameters/ClaimId' } ]
+      responses:
+        '200': { description: Claim aggregate, content: { application/json: { schema: { $ref: '#/components/schemas/ClaimDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /claims/{claimId}/risk-assessments:
+    post:
+      tags: [Claims]
+      operationId: generateClaimRiskAssessment
+      parameters: [ { $ref: '#/components/parameters/ClaimId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      responses:
+        '201': { description: Immutable deterministic assessment, content: { application/json: { schema: { $ref: '#/components/schemas/RiskAssessment' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /claims/{claimId}/risk:
+    get:
+      tags: [Claims]
+      operationId: getClaimRisk
+      parameters: [ { $ref: '#/components/parameters/ClaimId' } ]
+      responses:
+        '200': { description: Latest evidence-backed risk assessment, content: { application/json: { schema: { $ref: '#/components/schemas/RiskAssessment' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Claims]
+      operationId: generateClaimRisk
+      parameters: [ { $ref: '#/components/parameters/ClaimId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      responses:
+        '201': { description: Risk recomputed from server-side claim evidence and telemetry inputs, content: { application/json: { schema: { $ref: '#/components/schemas/RiskAssessment' } } } }
+  /claims/{claimId}/investigation:
+    post:
+      tags: [Claims, Investigations]
+      operationId: openClaimInvestigation
+      parameters: [ { $ref: '#/components/parameters/ClaimId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, priority, ownerId]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 200 }
+                priority: { $ref: '#/components/schemas/Priority' }
+                ownerId: { type: string, format: uuid }
+      responses:
+        '201': { description: Investigation opened, content: { application/json: { schema: { $ref: '#/components/schemas/InvestigationDetail' } } } }
+        '409': { description: Claim already has an active investigation, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /investigations/{investigationId}:
+    get:
+      tags: [Investigations]
+      operationId: getInvestigation
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' } ]
+      responses:
+        '200': { description: Case workspace aggregate, content: { application/json: { schema: { $ref: '#/components/schemas/InvestigationDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /investigations:
+    get:
+      tags: [Investigations]
+      operationId: listInvestigations
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Investigations visible to the current user, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedInvestigations' } } } } }
+    post:
+      tags: [Investigations]
+      operationId: createInvestigation
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [claimId, title, priority, ownerId]
+              properties:
+                claimId: { type: string, format: uuid }
+                title: { type: string, minLength: 3, maxLength: 200 }
+                priority: { $ref: '#/components/schemas/Priority' }
+                ownerId: { type: string, format: uuid }
+      responses: { '201': { description: Claim-linked investigation created, content: { application/json: { schema: { $ref: '#/components/schemas/InvestigationDetail' } } } } }
+  /claims/{claimId}/assign:
+    post:
+      tags: [Claims]
+      operationId: assignClaimInvestigator
+      parameters: [ { $ref: '#/components/parameters/ClaimId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [investigatorId], properties: { investigatorId: { type: string, format: uuid } } } } }
+      responses: { '200': { description: Assigned claim detail, content: { application/json: { schema: { $ref: '#/components/schemas/ClaimDetail' } } } } }
+  /investigations/{investigationId}/transitions:
+    post:
+      tags: [Investigations]
+      operationId: transitionInvestigation
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' }, { $ref: '#/components/parameters/IfMatch' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [toStatus, reason]
+              properties:
+                toStatus: { $ref: '#/components/schemas/InvestigationStatus' }
+                reason: { type: string, minLength: 3, maxLength: 1000 }
+                disposition: { type: string, enum: [FRAUD_CONFIRMED, FRAUD_SUSPECTED, NO_FRAUD, INCONCLUSIVE] }
+      responses:
+        '200': { description: Transition applied, content: { application/json: { schema: { $ref: '#/components/schemas/InvestigationDetail' } } } }
+        '409': { description: Invalid transition or stale version, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /investigations/{investigationId}/timeline:
+    get:
+      tags: [Investigations]
+      operationId: getInvestigationTimeline
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses:
+        '200': { description: Chronologically ordered source-neutral events, content: { application/json: { schema: { $ref: '#/components/schemas/InvestigationTimeline' } } } }
+  /investigations/{investigationId}/evidence/upload-intents:
+    post:
+      tags: [Evidence]
+      operationId: createEvidenceUploadIntent
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [originalFilename, mimeType, sizeBytes, source, acquisitionTimestamp]
+              properties:
+                originalFilename: { type: string, minLength: 1, maxLength: 255 }
+                mimeType: { type: string, maxLength: 127 }
+                sizeBytes: { type: integer, minimum: 1, maximum: 5368709120 }
+                source: { type: string, enum: [DEVICE_EXTRACTION, CCTV, DASHCAM, TELEMATICS, DOCUMENT_UPLOAD, NETWORK_CAPTURE, MOBILE_FORENSICS, EXTERNAL_PARTNER, FIELD_PHOTO] }
+                acquisitionTimestamp: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Short-lived opaque upload instructions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [evidence, uploadToken, expiresAt]
+                properties:
+                  evidence: { $ref: '#/components/schemas/EvidenceDetail' }
+                  uploadToken: { type: string, description: Opaque token; never a storage path. }
+                  expiresAt: { type: string, format: date-time }
+      deprecated: true
+  /investigations/{investigationId}/evidence:
+    get:
+      tags: [Evidence]
+      operationId: listInvestigationEvidence
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' } ]
+      responses: { '200': { description: Evidence visible in this case, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EvidenceDetail' } } } } } }
+    post:
+      tags: [Evidence]
+      operationId: uploadInvestigationEvidence
+      parameters: [ { $ref: '#/components/parameters/InvestigationId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, source, acquisitionTimestamp]
+              properties:
+                file: { type: string, format: binary }
+                source: { type: string }
+                acquisitionTimestamp: { type: string, format: date-time }
+                classification: { type: string, enum: [INTERNAL, RESTRICTED, HIGHLY_RESTRICTED], default: RESTRICTED }
+      responses:
+        '201': { description: "Evidence stored, hashed and recorded in custody", content: { application/json: { schema: { $ref: '#/components/schemas/EvidenceDetail' } } } }
+        '413': { description: Upload exceeds configured limit, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /evidence/{evidenceId}:
+    get:
+      tags: [Evidence]
+      operationId: getEvidence
+      parameters: [ { $ref: '#/components/parameters/EvidenceId' } ]
+      responses:
+        '200': { description: Authorized evidence metadata, content: { application/json: { schema: { $ref: '#/components/schemas/EvidenceDetail' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /evidence:
+    get:
+      tags: [Evidence]
+      operationId: listEvidence
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Evidence authorized for the current user, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedEvidence' } } } } }
+  /evidence/{evidenceId}/finalize:
+    post:
+      tags: [Evidence]
+      operationId: finalizeEvidenceUpload
+      parameters: [ { $ref: '#/components/parameters/EvidenceId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [uploadToken]
+              properties: { uploadToken: { type: string } }
+      responses:
+        '200': { description: Server-hashed evidence metadata, content: { application/json: { schema: { $ref: '#/components/schemas/EvidenceDetail' } } } }
+        '422': { description: "Size, MIME or hash validation failure", content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  /evidence/{evidenceId}/verify:
+    post:
+      tags: [Evidence]
+      operationId: verifyEvidenceIntegrity
+      parameters: [ { $ref: '#/components/parameters/EvidenceId' }, { $ref: '#/components/parameters/IdempotencyKey' } ]
+      responses:
+        '200': { description: Verification result with appended custody event, content: { application/json: { schema: { $ref: '#/components/schemas/EvidenceDetail' } } } }
+  /wazuh/alerts:
+    get:
+      tags: [Wazuh]
+      operationId: listWazuhAlerts
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses:
+        '200':
+          description: Normalized alerts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedAlerts' }
+  /wazuh/alerts/ingest:
+    post:
+      tags: [Wazuh]
+      operationId: ingestWazuhAlert
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sourceInstanceId, payload]
+              properties:
+                sourceInstanceId: { type: string }
+                investigationId: { type: string, format: uuid }
+                payload: { type: object, additionalProperties: true }
+      responses: { '201': { description: Validated and normalized alert, content: { application/json: { schema: { $ref: '#/components/schemas/WazuhAlert' } } } } }
+  /scenarios:
+    get:
+      tags: [Scenarios]
+      operationId: listScenarios
+      responses: { '200': { description: Scenario definitions, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } } }
+  /reports:
+    get:
+      operationId: listReports
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Generated report metadata, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } } }
+  /users:
+    get:
+      operationId: listUsers
+      parameters: [ { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' } ]
+      responses: { '200': { description: Users visible to an administrator, content: { application/json: { schema: { $ref: '#/components/schemas/PaginatedObjects' } } } } }
+  /users/{userId}/roles:
+    post:
+      operationId: assignUserRole
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [role], properties: { role: { type: string, enum: [ADMIN, INVESTIGATION_MANAGER, FORENSIC_ANALYST, FRAUD_ANALYST, SOC_ANALYST, VIEWER] } } } } }
+      responses: { '204': { description: Role assigned and audited. } }
+  /investigations/{investigationId}/alerts/{alertId}/link:
+    post:
+      tags: [Investigations, Wazuh]
+      operationId: linkAlertToInvestigation
+      parameters:
+        - { $ref: '#/components/parameters/InvestigationId' }
+        - { name: alertId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '204': { description: Alert linked; audit and timeline records appended. }
+  /scenarios/{scenarioId}/runs:
+    post:
+      tags: [Scenarios]
+      operationId: runScenario
+      parameters:
+        - { name: scenarioId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RiskInputs' } } }
+      responses:
+        '201': { description: Simulation-only result, content: { application/json: { schema: { $ref: '#/components/schemas/ScenarioResult' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    ClaimId: { name: claimId, in: path, required: true, schema: { type: string, format: uuid } }
+    InvestigationId: { name: investigationId, in: path, required: true, schema: { type: string, format: uuid } }
+    EvidenceId: { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 128 } }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string, pattern: '^"[0-9]+"$' } }
+  responses:
+    NotFound: { description: Resource is absent or not visible, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Forbidden: { description: Action not permitted, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  schemas:
+    PaginationFields:
+      type: object
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, minimum: 1, maximum: 100 }
+        total: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+    PaginatedObjects:
+      allOf:
+        - { $ref: '#/components/schemas/PaginationFields' }
+        - type: object
+          required: [items]
+          properties: { items: { type: array, items: { type: object, additionalProperties: true } } }
+    PaginatedInvestigations:
+      allOf:
+        - { $ref: '#/components/schemas/PaginationFields' }
+        - type: object
+          required: [items]
+          properties: { items: { type: array, items: { $ref: '#/components/schemas/InvestigationDetail' } } }
+    PaginatedEvidence:
+      allOf:
+        - { $ref: '#/components/schemas/PaginationFields' }
+        - type: object
+          required: [items]
+          properties: { items: { type: array, items: { $ref: '#/components/schemas/EvidenceDetail' } } }
+    PaginatedAlerts:
+      allOf:
+        - { $ref: '#/components/schemas/PaginationFields' }
+        - type: object
+          required: [items]
+          properties: { items: { type: array, items: { $ref: '#/components/schemas/WazuhAlert' } } }
+    Priority: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+    InvestigationStatus: { type: string, enum: [NEW, TRIAGE, UNDER_INVESTIGATION, WAITING_REVIEW, ESCALATED, CLOSED] }
+    Problem:
+      type: object
+      required: [type, title, status, code, requestId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        requestId: { type: string, format: uuid }
+    Money:
+      type: object
+      required: [value, currency]
+      properties: { value: { type: number }, currency: { type: string, minLength: 3, maxLength: 3 } }
+    RiskReference:
+      type: object
+      required: [type, id]
+      properties: { type: { type: string, enum: [CLAIM, ALERT, EVIDENCE, ENTITY, TELEMETRY] }, id: { type: string }, label: { type: string } }
+    RiskFactor:
+      type: object
+      required: [factorType, description, weight, source, confidence, references]
+      properties:
+        factorType: { type: string }
+        description: { type: string }
+        weight: { type: integer }
+        source: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        references: { type: array, items: { $ref: '#/components/schemas/RiskReference' } }
+    RiskAssessment:
+      type: object
+      required: [id, score, riskLevel, baseline, rawTotal, generatedAt, modelOrRuleVersion, factors, provenance]
+      properties:
+        id: { type: string, format: uuid }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        riskLevel: { type: string, enum: [LOW, MEDIUM, HIGH, CRITICAL] }
+        baseline: { type: integer }
+        rawTotal: { type: integer }
+        generatedAt: { type: string, format: date-time }
+        modelOrRuleVersion: { type: string }
+        provenance: { type: string, enum: [OPERATIONAL, SIMULATION] }
+        factors: { type: array, items: { $ref: '#/components/schemas/RiskFactor' } }
+      example:
+        id: 9a55a1d8-bc27-4fcf-ae2e-199ddd4211b7
+        score: 87
+        riskLevel: CRITICAL
+        baseline: 0
+        rawTotal: 87
+        generatedAt: '2026-08-27T08:30:00Z'
+        modelOrRuleVersion: fraud-rules/1.0.0
+        provenance: OPERATIONAL
+        factors:
+          - { factorType: MULTIPLE_RECENT_CLAIMS, description: Two prior claims in 90 days, weight: 30, source: CLAIMS_HISTORY, confidence: 1, references: [] }
+          - { factorType: VEHICLE_TELEMETRY_ANOMALY, description: Telemetry anomaly detected, weight: 18, source: TELEMETRY, confidence: 1, references: [] }
+          - { factorType: CRITICAL_WAZUH_ALERT, description: Critical linked security alert, weight: 15, source: WAZUH, confidence: 1, references: [] }
+          - { factorType: EVIDENCE_METADATA_MISMATCH, description: Evidence verification failed, weight: 14, source: EVIDENCE, confidence: 1, references: [] }
+          - { factorType: SUSPICIOUS_REPAIR_NETWORK, description: Flagged repair network, weight: 10, source: REPAIR_NETWORK, confidence: 1, references: [] }
+    ClaimDetail:
+      type: object
+      required: [id, claimId, status, policyId, vehicleId, insuredPartyId, claimAmount, riskAssessment]
+      properties:
+        id: { type: string, format: uuid }
+        claimId: { type: string, pattern: '^CLM-[0-9]{4}-[0-9]+$' }
+        status: { type: string }
+        policyId: { type: string, format: uuid }
+        vehicleId: { type: string, format: uuid }
+        accidentId: { type: string, format: uuid }
+        insuredPartyId: { type: string, format: uuid }
+        claimAmount: { $ref: '#/components/schemas/Money' }
+        assignedInvestigatorId: { type: string, format: uuid }
+        linkedInvestigationId: { type: string, format: uuid }
+        riskAssessment: { $ref: '#/components/schemas/RiskAssessment' }
+      example:
+        id: 5ac23ac4-d79b-47e0-bfab-abec04a77323
+        claimId: CLM-2026-00871
+        status: INVESTIGATING
+        policyId: b672f2cf-2582-45ac-9709-69da9cb504df
+        vehicleId: 64a84a09-2734-49be-9d44-3aa56f179fde
+        insuredPartyId: 8983aca5-22fd-41f8-a557-ca89533eaade
+        claimAmount: { value: 125000, currency: SAR }
+        riskAssessment: { $ref: '#/components/schemas/RiskAssessment' }
+    InvestigationDetail:
+      type: object
+      required: [id, caseId, title, status, priority, ownerId, memberIds, linkedClaimId, version]
+      properties:
+        id: { type: string, format: uuid }
+        caseId: { type: string, pattern: '^CASE-[0-9]{4}-[0-9]+$' }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/InvestigationStatus' }
+        priority: { $ref: '#/components/schemas/Priority' }
+        ownerId: { type: string, format: uuid }
+        memberIds: { type: array, items: { type: string, format: uuid } }
+        linkedClaimId: { type: string, format: uuid }
+        linkedVehicleId: { type: string, format: uuid }
+        findingCount: { type: integer, minimum: 0 }
+        evidenceCount: { type: integer, minimum: 0 }
+        alertCount: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 1 }
+      example:
+        id: 8e18ae80-e1ae-477d-8356-11a1db2f60c4
+        caseId: CASE-2026-000124
+        title: Suspected staged collision
+        status: UNDER_INVESTIGATION
+        priority: HIGH
+        ownerId: c48b965f-ad9f-4ce0-adc0-b23e364537ce
+        memberIds: [c48b965f-ad9f-4ce0-adc0-b23e364537ce]
+        linkedClaimId: 5ac23ac4-d79b-47e0-bfab-abec04a77323
+        linkedVehicleId: 64a84a09-2734-49be-9d44-3aa56f179fde
+        findingCount: 2
+        evidenceCount: 4
+        alertCount: 1
+        version: 3
+    CustodyEvent:
+      type: object
+      required: [id, action, actorId, occurredAt, requestId]
+      properties:
+        id: { type: string, format: uuid }
+        action: { type: string, enum: [COLLECTED, UPLOADED, HASHED, ACCESSED, DOWNLOADED, TRANSFERRED, VERIFIED, VERIFICATION_FAILED, EXPORTED] }
+        actorId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        requestId: { type: string, format: uuid }
+        hashAtCheckpoint: { type: string, pattern: '^[a-f0-9]{64}$' }
+        purpose: { type: string }
+    EvidenceDetail:
+      type: object
+      required: [id, evidenceId, investigationId, originalFilename, mimeType, sizeBytes, source, acquiredBy, acquisitionTimestamp, sha256, integrityStatus, chainOfCustody]
+      properties:
+        id: { type: string, format: uuid }
+        evidenceId: { type: string, pattern: '^EVD-[0-9]{4}-[0-9]+$' }
+        investigationId: { type: string, format: uuid }
+        originalFilename: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        source: { type: string }
+        acquiredBy: { type: string, format: uuid }
+        acquisitionTimestamp: { type: string, format: date-time }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        integrityStatus: { type: string, enum: [PENDING, UNVERIFIED, VERIFIED, FAILED] }
+        chainOfCustody: { type: array, items: { $ref: '#/components/schemas/CustodyEvent' } }
+      example:
+        id: 2f0b945a-cd13-46ca-ac62-b99a83917724
+        evidenceId: EVD-2026-00429
+        investigationId: 8e18ae80-e1ae-477d-8356-11a1db2f60c4
+        originalFilename: dashcam-front.mp4
+        mimeType: video/mp4
+        sizeBytes: 48210432
+        source: DASHCAM
+        acquiredBy: c48b965f-ad9f-4ce0-adc0-b23e364537ce
+        acquisitionTimestamp: '2026-08-27T07:40:00Z'
+        sha256: 1f3d0c2a0a9a5b6ad6f726c950710ee11e86dcb5b9b5bd68eaa50d4e55aaf672
+        integrityStatus: VERIFIED
+        chainOfCustody: []
+    WazuhAlert:
+      type: object
+      required: [id, sourceAlertId, ruleId, ruleLevel, severity, ruleDescription, agent, timestamp, normalizerVersion]
+      properties:
+        id: { type: string, format: uuid }
+        sourceAlertId: { type: string }
+        ruleId: { type: string }
+        ruleLevel: { type: integer, minimum: 0, maximum: 16 }
+        severity: { type: string, enum: [INFO, LOW, MEDIUM, HIGH, CRITICAL] }
+        ruleDescription: { type: string }
+        ruleGroups: { type: array, items: { type: string } }
+        agent:
+          type: object
+          required: [id, name]
+          properties: { id: { type: string }, name: { type: string }, ip: { type: string } }
+        timestamp: { type: string, format: date-time }
+        location: { type: string }
+        normalizerVersion: { type: string }
+        rawMetadata: { type: object, additionalProperties: true }
+      example:
+        id: 0a481cb2-361e-4ac9-bb2d-459d053b651f
+        sourceAlertId: '1717328221.92841'
+        ruleId: '100421'
+        ruleLevel: 14
+        severity: CRITICAL
+        ruleDescription: Vehicle gateway configuration changed
+        ruleGroups: [syscheck, vehicle_gateway]
+        agent: { id: '007', name: VEH-GW-007, ip: 10.8.0.7 }
+        timestamp: '2026-08-27T07:51:12Z'
+        location: /etc/vehicle-gateway/config.json
+        normalizerVersion: wazuh/1.0.0
+        rawMetadata: { manager: wazuh-prod-1 }
+    TimelineEvent:
+      type: object
+      required: [id, eventType, timestamp, source, sourceReference, title, metadata]
+      properties:
+        id: { type: string, format: uuid }
+        eventType: { type: string }
+        timestamp: { type: string, format: date-time }
+        source: { type: string, enum: [CLAIM, ACCIDENT, EVIDENCE, WAZUH, INVESTIGATION, FINDING, USER_ACTIVITY, VEHICLE_TELEMETRY] }
+        sourceReference: { type: string }
+        actorId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        metadata: { type: object, additionalProperties: true }
+    InvestigationTimeline:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/TimelineEvent' } }
+        nextCursor: { type: [string, 'null'] }
+      example:
+        items:
+          - id: c941971e-8981-4893-94f0-33ca9c57b94e
+            eventType: EVIDENCE_HASHED
+            timestamp: '2026-08-27T07:42:00Z'
+            source: EVIDENCE
+            sourceReference: EVD-2026-00429:v1
+            title: Evidence hashed
+            metadata: { algorithm: SHA-256 }
+        nextCursor: null
+    RiskInputs:
+      type: object
+      additionalProperties: false
+      required: [priorClaimsCount, priorClaimsWindowDays, telematicsAnomaly, highestAlertSeverity, evidenceIntegrityFailure, repairNetworkFlagged]
+      properties:
+        priorClaimsCount: { type: integer, minimum: 0 }
+        priorClaimsWindowDays: { type: integer, minimum: 1 }
+        telematicsAnomaly: { type: boolean }
+        highestAlertSeverity: { type: string, enum: [INFO, LOW, MEDIUM, HIGH, CRITICAL] }
+        evidenceIntegrityFailure: { type: boolean }
+        repairNetworkFlagged: { type: boolean }
+    ScenarioResult:
+      type: object
+      required: [runId, provenance, riskAssessment, recommendation]
+      properties:
+        runId: { type: string, format: uuid }
+        provenance: { type: string, const: SIMULATION }
+        riskAssessment: { $ref: '#/components/schemas/RiskAssessment' }
+        recommendation: { type: string, enum: [NO_ACTION, MONITOR, REQUEST_DOCUMENTS, OPEN_INVESTIGATION] }
+        promotedFindingId: { type: string, format: uuid }
+      example:
+        runId: a57e6781-5d61-451f-a906-bf0fd4ae786f
+        provenance: SIMULATION
+        riskAssessment:
+          id: 0d05656c-4c69-415c-a55b-b86db9fbe451
+          score: 63
+          riskLevel: HIGH
+          baseline: 0
+          rawTotal: 63
+          generatedAt: '2026-08-27T08:35:00Z'
+          modelOrRuleVersion: fraud-rules/1.0.0
+          provenance: SIMULATION
+          factors: []
+        recommendation: OPEN_INVESTIGATION
+    DashboardSummary:
+      type: object
+      required: [generatedAt, summary, fraudRisk, criticalAlerts, highRiskClaims, fraudDistribution, recentActivity]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        summary: { type: object, additionalProperties: { type: integer } }
+        fraudRisk: { type: object, additionalProperties: true }
+        criticalAlerts: { type: array, items: { $ref: '#/components/schemas/WazuhAlert' } }
+        highRiskClaims: { type: array, items: { $ref: '#/components/schemas/ClaimDetail' } }
+        fraudDistribution: { type: array, items: { type: object, additionalProperties: true } }
+        recentActivity: { type: array, items: { type: object, additionalProperties: true } }
+      example:
+        generatedAt: '2026-08-27T08:40:00Z'
+        summary: { monitoredVehicles: 1842, activeClaims: 213, openInvestigations: 47, criticalAlerts: 8 }
+        fraudRisk: { critical: 12, high: 31, medium: 76, low: 94 }
+        criticalAlerts: []
+        highRiskClaims: []
+        fraudDistribution: []
+        recentActivity: []

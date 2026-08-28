@@ -1,0 +1,93 @@
+import type { Entity, EntityGraph, EntityRelationship } from "@/domain";
+import { isoMinus } from "../lib";
+
+export const MOCK_ENTITIES: Entity[] = [
+  {
+    id: "ent-prt-501",
+    type: "person",
+    label: "بدر ناصر المالكي",
+    identifier: "1•••••4471",
+    riskFlags: ["high_claim_frequency"],
+    linkedClaimIds: ["clm-4871"],
+    linkedCaseIds: ["inv-0142"],
+    linkedAlertIds: [],
+    firstSeenAt: isoMinus({ days: 420 }),
+    lastSeenAt: isoMinus({ days: 4 }),
+    notes: "حامل الوثيقة الرئيسي في القضية inv-0142.",
+  },
+  {
+    id: "ent-shop-77",
+    type: "repair_shop",
+    label: "ورشة النخبة لإصلاح المركبات",
+    identifier: "CR-1010455872",
+    riskFlags: ["flagged_repair_network"],
+    linkedClaimIds: ["clm-4871", "clm-4900"],
+    linkedCaseIds: ["inv-0142", "inv-0131"],
+    linkedAlertIds: [],
+    notes: "مُدرجة ضمن قائمة مراقبة تضخيم تقديرات الإصلاح منذ ٢٠٢٥.",
+  },
+  {
+    id: "ent-ip-1",
+    type: "ip_address",
+    label: "عنوان رفع المطالبة",
+    identifier: "197.35.118.204",
+    riskFlags: ["multiple_identities"],
+    linkedClaimIds: ["clm-4871", "clm-4895"],
+    linkedCaseIds: ["inv-0142"],
+    linkedAlertIds: ["alt-3004"],
+    notes: "نفس العنوان استُخدم لرفع مطالبتين لحاملي وثائق مختلفين.",
+  },
+  {
+    id: "ent-phone-1",
+    type: "phone",
+    label: "هاتف تواصل",
+    identifier: "+966501234567",
+    riskFlags: ["multiple_identities"],
+    linkedClaimIds: ["clm-4871", "clm-4805"],
+    linkedCaseIds: ["inv-0142"],
+    linkedAlertIds: [],
+  },
+  {
+    id: "ent-iban-1",
+    type: "bank_account",
+    label: "حساب استلام التعويض",
+    identifier: "SA0380000000608010167519",
+    riskFlags: ["known_fraud_ring"],
+    linkedClaimIds: ["clm-4871", "clm-4900"],
+    linkedCaseIds: ["inv-0142", "inv-0131"],
+    linkedAlertIds: [],
+    notes: "حساب مشترك بين عدة مطالبات في قضايا منفصلة.",
+  },
+  {
+    id: "ent-veh-001",
+    type: "vehicle",
+    label: "Toyota Camry 2022",
+    identifier: "JT2BF22K1W0123456",
+    riskFlags: ["disputed_ownership"],
+    linkedClaimIds: ["clm-4871"],
+    linkedCaseIds: ["inv-0142"],
+    linkedAlertIds: ["alt-3001", "alt-3002"],
+  },
+  {
+    id: "ent-prt-514",
+    type: "organization",
+    label: "شركة نقليات الشرق السريع",
+    identifier: "CR-2050998311",
+    riskFlags: ["known_fraud_ring", "high_claim_frequency"],
+    linkedClaimIds: ["clm-4900"],
+    linkedCaseIds: ["inv-0131"],
+    linkedAlertIds: [],
+  },
+];
+
+const REL: EntityRelationship[] = [
+  { id: "rel-1", fromEntityId: "ent-prt-501", toEntityId: "ent-veh-001", relation: "owns", strength: 0.6 },
+  { id: "rel-2", fromEntityId: "ent-veh-001", toEntityId: "ent-shop-77", relation: "repaired_by", strength: 0.9, sourceCaseId: "inv-0142" },
+  { id: "rel-3", fromEntityId: "ent-prt-501", toEntityId: "ent-phone-1", relation: "related_to", strength: 0.7 },
+  { id: "rel-4", fromEntityId: "ent-prt-501", toEntityId: "ent-iban-1", relation: "transacted_with", strength: 0.8 },
+  { id: "rel-5", fromEntityId: "ent-iban-1", toEntityId: "ent-prt-514", relation: "transacted_with", strength: 0.75, sourceCaseId: "inv-0131" },
+  { id: "rel-6", fromEntityId: "ent-ip-1", toEntityId: "ent-prt-501", relation: "related_to", strength: 0.5 },
+  { id: "rel-7", fromEntityId: "ent-shop-77", toEntityId: "ent-prt-514", relation: "transacted_with", strength: 0.65 },
+];
+
+export const MOCK_ENTITY_GRAPH: EntityGraph = { nodes: MOCK_ENTITIES, edges: REL };
