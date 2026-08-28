@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, Building2, LockKeyhole, ShieldHalf } from "lucide-react";
-import { useLogin, useAuthStatus } from "@/api/hooks";
+import { useAuthStatus, useLogin } from "@/api/hooks";
 import { toast } from "@/stores/toast";
 
 export default function LoginPage() {
@@ -16,10 +15,10 @@ export default function LoginPage() {
 
   React.useEffect(() => {
     if (authenticated) router.replace("/dashboard");
-  }, [authRequired, authenticated, router]);
+  }, [authenticated, router]);
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
     if (!authRequired) {
       toast.success("تم تسجيل الدخول");
@@ -33,103 +32,118 @@ export default function LoginPage() {
         toast.success("تم تسجيل الدخول");
         router.replace("/dashboard");
       })
-      .catch((err) => toast.error("تعذّر تسجيل الدخول", err?.message));
+      .catch((error) => toast.error("تعذّر تسجيل الدخول", error?.message));
   };
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-[#212121] px-4 py-10 text-zinc-100">
-      <section className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <span className="flex size-12 items-center justify-center border-2 border-white bg-zinc-950 text-white shadow-[6px_6px_0_#eab308]">
-            <ShieldHalf className="size-6" aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="text-xl font-black uppercase tracking-normal text-white">ForensiDrive</h1>
-            <p className="mt-1 text-xs font-bold uppercase tracking-wider text-zinc-400">Secure operator access</p>
+    <main className="dark flex min-h-svh items-center justify-center bg-[#212121] px-4 py-10">
+      {/* From Uiverse.io by Yaseen549 */}
+      <form onSubmit={submit} className="mx-auto flex max-w-sm flex-col gap-6 font-sans" dir="ltr">
+        <div className="group relative">
+          <label
+            htmlFor="email"
+            className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+          >
+            Identity
+          </label>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+              <svg
+                className="h-5 w-5 text-zinc-900 dark:text-white"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"
+                />
+              </svg>
+            </div>
+            <input
+              type="email"
+              id="email"
+              className="uiverse-login-input block w-full border-2 border-zinc-900 bg-white p-3.5 pl-10 text-sm font-medium text-zinc-900 transition-colors duration-200 ease-in-out focus:border-blue-600 focus:outline-none focus:ring-0 dark:border-zinc-100 dark:bg-zinc-900 dark:text-white dark:focus:border-yellow-400"
+              placeholder="name@example.com"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+            <div className="absolute left-0 top-0 -z-10 h-full w-full translate-x-1.5 translate-y-1.5 border-2 border-transparent bg-zinc-200 transition-transform group-focus-within:translate-x-2.5 group-focus-within:translate-y-2.5 dark:bg-zinc-700" />
           </div>
         </div>
 
-        <form onSubmit={submit} className="mx-auto flex max-w-sm flex-col gap-6 font-sans" dir="ltr">
-          <div className="group relative">
-            <label
-              htmlFor="email"
-              className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-400"
-            >
-              Identity
-            </label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-white">
-                <AtSign className="size-5" aria-hidden="true" />
-              </div>
-              <input
-                id="email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-                className="block h-13 w-full border-2 border-white bg-zinc-950 py-3.5 pl-10 pr-3 text-sm font-bold text-white shadow-[6px_6px_0_#3f3f46] outline-none transition-all placeholder:text-zinc-500 focus:translate-x-1 focus:translate-y-1 focus:shadow-[2px_2px_0_#eab308]"
-                placeholder="name@example.com"
-              />
+        <div className="group relative">
+          <label
+            htmlFor="password"
+            className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+          >
+            Access Key
+          </label>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+              <svg
+                className="h-5 w-5 text-zinc-900 dark:text-white"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                />
+              </svg>
             </div>
-          </div>
-
-          <div className="group relative">
-            <label
-              htmlFor="password"
-              className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-400"
-            >
-              Access Key
-            </label>
-            <div className="relative">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-white">
-                <LockKeyhole className="size-5" aria-hidden="true" />
-              </div>
-              <input
-                id="password"
+            <input
               type="password"
+              id="password"
+              className="uiverse-login-input block w-full border-2 border-zinc-900 bg-white p-3.5 pl-10 text-sm font-medium text-zinc-900 transition-colors duration-200 ease-in-out focus:border-blue-600 focus:outline-none focus:ring-0 dark:border-zinc-100 dark:bg-zinc-900 dark:text-white dark:focus:border-yellow-400"
+              placeholder="••••••••"
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(event) => setPassword(event.target.value)}
               required
-                className="block h-13 w-full border-2 border-white bg-zinc-950 py-3.5 pl-10 pr-3 text-sm font-bold text-white shadow-[6px_6px_0_#3f3f46] outline-none transition-all placeholder:text-zinc-500 focus:translate-x-1 focus:translate-y-1 focus:shadow-[2px_2px_0_#eab308]"
-                placeholder="••••••••"
+            />
+            <div className="absolute left-0 top-0 -z-10 h-full w-full translate-x-1.5 translate-y-1.5 border-2 border-transparent bg-zinc-200 transition-transform group-focus-within:translate-x-2.5 group-focus-within:translate-y-2.5 dark:bg-zinc-700" />
+          </div>
+        </div>
+
+        {authRequired ? (
+          <div className="group relative">
+            <label
+              htmlFor="tenantId"
+              className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+            >
+              Tenant ID
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                id="tenantId"
+                className="uiverse-login-input block w-full border-2 border-zinc-900 bg-white p-3.5 text-sm font-medium text-zinc-900 transition-colors duration-200 ease-in-out focus:border-blue-600 focus:outline-none focus:ring-0 dark:border-zinc-100 dark:bg-zinc-900 dark:text-white dark:focus:border-yellow-400"
+                placeholder="Optional"
+                value={tenantId}
+                onChange={(event) => setTenantId(event.target.value)}
               />
+              <div className="absolute left-0 top-0 -z-10 h-full w-full translate-x-1.5 translate-y-1.5 border-2 border-transparent bg-zinc-200 transition-transform group-focus-within:translate-x-2.5 group-focus-within:translate-y-2.5 dark:bg-zinc-700" />
             </div>
           </div>
+        ) : null}
 
-          {authRequired ? (
-            <div className="group relative">
-              <label
-                htmlFor="tenantId"
-                className="mb-1 block text-xs font-bold uppercase tracking-wider text-zinc-400"
-              >
-                Tenant ID
-              </label>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-white">
-                  <Building2 className="size-5" aria-hidden="true" />
-                </div>
-                <input
-                  id="tenantId"
-                  value={tenantId}
-                  onChange={(e) => setTenantId(e.target.value)}
-                  className="block h-13 w-full border-2 border-white bg-zinc-950 py-3.5 pl-10 pr-3 text-sm font-bold text-white shadow-[6px_6px_0_#3f3f46] outline-none transition-all placeholder:text-zinc-500 focus:translate-x-1 focus:translate-y-1 focus:shadow-[2px_2px_0_#eab308]"
-                  placeholder="Optional"
-                />
-              </div>
-            </div>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={login.isPending}
-            className="mt-2 h-13 border-2 border-white bg-zinc-950 px-5 text-sm font-black uppercase tracking-normal text-white shadow-[6px_6px_0_#eab308] transition-all hover:-translate-y-0.5 hover:shadow-[8px_8px_0_#eab308] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#212121] disabled:cursor-not-allowed disabled:opacity-60"
-          >
+        <button type="submit" disabled={login.isPending} className="group relative mt-2 inline-block w-full">
+          <span className="absolute left-0 top-0 h-full w-full translate-x-1.5 translate-y-1.5 transform border-2 border-zinc-900 bg-blue-600 transition-all duration-200 ease-out group-hover:translate-x-0 group-hover:translate-y-0 dark:border-white dark:bg-yellow-400" />
+          <span className="relative block w-full border-2 border-zinc-900 bg-white px-5 py-3.5 text-sm font-bold uppercase tracking-widest text-zinc-900 dark:border-white dark:bg-zinc-900 dark:text-white">
             {login.isPending ? "Verifying..." : "Enter System"}
-          </button>
-        </form>
-      </section>
+          </span>
+        </button>
+      </form>
     </main>
   );
 }
